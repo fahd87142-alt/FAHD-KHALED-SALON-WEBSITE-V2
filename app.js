@@ -498,7 +498,7 @@ $("bookingForm")?.addEventListener("submit", async event => {
       }
 
       transaction.set(bookingRef, {
-        name,
+                name,
         phone,
         barber,
         service: services.names.join(" + "),
@@ -997,507 +997,120 @@ async function loadAdminBookings() {
   if (auth.currentUser?.uid !== ADMIN_UID) return;
 
   const list = $("bookingsList");
-
   if (!list) return;
 
   list.textContent = "جاري تحميل الحجوزات...";
+      const bookingCode = bookingRef.id
+      .slice(-8)
+      .toUpperCase();
 
-  try {
-    const snapshot = await getDocs(
-      collection(db, "bookings")
-    );
+    const confirmation = $("bookingConfirmation");
+    const details = $("confirmationDetails");
 
-    const bookings = snapshot.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
+    confirmation.hidden = false;
 
-    bookings.sort((a, b) => {
-      const dateCompare =
-        String(b.date || "").localeCompare(String(a.date || ""));
+    details.innerHTML = "";
 
-      if (dateCompare !== 0) return dateCompare;
+    const card = document.createElement("div");
+    card.style.cssText = `
+      background:#171717;
+      color:#fff;
+      padding:20px;
+      border:2px solid #c9a45c;
+      border-radius:16px;
+      text-align:center;
+      direction:rtl;
+      margin-top:15px;
+    `;
 
-      return String(a.time || "").localeCompare(String(b.time || ""));
-    });
+    const heading = document.createElement("h3");
+    heading.textContent = "✅ تم تسجيل حجزك بنجاح";
+    heading.style.color = "#75e49a";
+    card.appendChild(heading);
 
-    const countElement = $("totalBookingsCount");
+    const code = document.createElement("div");
+    code.textContent = "رقم الحجز: " + bookingCode;
+    code.style.cssText = `
+      background:#292929;
+      color:#d8b66e;
+      padding:15px;
+      margin:15px 0;
+      border:1px dashed #d8b66e;
+      border-radius:10px;
+      font-size:20px;
+      font-weight:bold;
+    `;
+    card.appendChild(code);
 
-    if (countElement) {
-      countElement.textContent = bookings.length;
-    }
-
-    list.innerHTML = "";
-
-    if (!bookings.length) {
-      list.textContent = "لا توجد حجوزات حالياً.";
-      return;
-    }
-
-    const phones = [
-      ...new Set(
-        bookings
-          .map(item => item.phone)
-          .filter(Boolean)
-      )
+    const bookingInfo = [
+      "الاسم: " + name,
+      "رقم الهاتف: " + phone,
+      "الحلاق: " + barber,
+      "الخدمات: " + services.names.join(" + "),
+      "اليوم: " + getArabicDay(date),
+      "التاريخ: " + formatDate(date),
+      "الموعد: " + formatTime(time),
+      "الإجمالي: " + services.total + " جنيه",
+      "ملاحظات: " + (notes || "لا يوجد")
     ];
 
-    const customerMap = new Map();
-
-    await Promise.all(
-      phones.map(async phone => {
-        const customerSnapshot = await getDoc(
-          doc(db, "customers", phone)
-        );
-
-        customerMap.set(
-          phone,
-          customerSnapshot.exists()
-            ? Number(customerSnapshot.data().visits || 0)
-            : 0
-        );
-      })
-    );
-
-    const grouped = new Map();
-
-    bookings.forEach(booking => {
-      const date = booking.date || "بدون تاريخ";
-
-      if (!grouped.has(date)) {
-        grouped.set(date, []);
-      }
-
-      grouped.get(date).push(booking);
+    bookingInfo.forEach(item => {
+      const line = document.createElement("p");
+      line.textContent = item;
+      line.style.cssText = `
+        text-align:right;
+        padding:8px;
+        margin:4px 0;
+        border-bottom:1px solid #333;
+      `;
+      card.appendChild(line);
     });
 
-    grouped.forEach((dayBookings, date) => {
+    const whatsappButton = document.createElement("button");
+    whatsappButton.textContent = "📲 إرسال تفاصيل الحجز على واتساب";
+    whatsappButton.style.cssText = `
+      width:100%;
+      padding:15px;
+      margin-top:15px;
+      background:#25D366;
+      color:#fff;
+      border:0;
+      border-radius:10px;
+      font-size:16px;
+      font-weight:bold;
+      cursor:pointer;
+    `;
 
-      const daySection = document.createElement("section");
-      daySection.className = "booking-day-section";
+    whatsappButton.addEventListener("click", () => {
+      const message = [
+        "مرحباً FAHD KHALED SALON",
+        "تم تسجيل حجزي بنجاح.",
+        "رقم الحجز: " + bookingCode,
+        ...bookingInfo
+      ].join("\n");
 
-      const dayTitle = document.createElement("h3");
-      dayTitle.className = "booking-day-title";
-
-      if (date === "بدون تاريخ") {
-        dayTitle.textContent = "حجوزات بدون تاريخ";
-      } else {
-        dayTitle.textContent =
-          getArabicDay(date) + " - " + formatDate(date);
-      }
-
-      daySection.appendChild(dayTitle);
-
-      const tableWrapper = document.createElement("div");
-      tableWrapper.className = "booking-table-wrapper";
-
-      const table = document.createElement("table");
-      table.className = "admin-bookings-table";
-
-      const thead = document.createElement("thead");
-      const headerRow = document.createElement("tr");
-
-      [
-        "الاسم",
-        "الرقم",
-        "اليوم",
-        "التاريخ",
-        "الوقت",
-        "الخدمة",
-        "إجمالي السعر",
-        "واتساب",
-        "الحضور / الغياب"
-      ].forEach(title => {
-        const th = document.createElement("th");
-        th.textContent = title;
-        headerRow.appendChild(th);
-      });
-
-      thead.appendChild(headerRow);
-      table.appendChild(thead);
-
-      const tbody = document.createElement("tbody");
-
-      dayBookings.forEach(booking => {
-
-        const row = document.createElement("tr");
-
-        const values = [
-          booking.name || "-",
-          booking.phone || "-",
-          getArabicDay(booking.date),
-          formatDate(booking.date),
-          formatTime(booking.time),
-          booking.service || "-",
-          `${Number(booking.total || 0)} جنيه`
-        ];
-
-        values.forEach(value => {
-          const td = document.createElement("td");
-          td.textContent = value;
-          row.appendChild(td);
-        });
-
-        // ========================================
-        // WHATSAPP BUTTON
-        // ========================================
-
-        const whatsappCell = document.createElement("td");
-
-        const whatsappButton = document.createElement("button");
-        whatsappButton.type = "button";
-        whatsappButton.textContent = "واتساب";
-        whatsappButton.className = "whatsapp-booking-button";
-
-        whatsappButton.style.cssText = `
-          background: #25D366;
-          color: #fff;
-          border: none;
-          border-radius: 8px;
-          padding: 9px 13px;
-          font-weight: bold;
-          cursor: pointer;
-          white-space: nowrap;
-        `;
-
-        whatsappButton.addEventListener("click", () => {
-          sendBookingWhatsApp(booking);
-        });
-
-        whatsappCell.appendChild(whatsappButton);
-        row.appendChild(whatsappCell);
-
-        // ========================================
-        // ATTENDANCE BUTTONS
-        // ========================================
-
-        const attendanceCell = document.createElement("td");
-        attendanceCell.className = "attendance-cell";
-
-        const attendanceButtons = document.createElement("div");
-        attendanceButtons.className = "attendance-buttons";
-
-        const presentButton = document.createElement("button");
-        presentButton.type = "button";
-        presentButton.textContent = "✓";
-        presentButton.className = "attendance-present";
-        presentButton.title = "حضر";
-
-        const absentButton = document.createElement("button");
-        absentButton.type = "button";
-        absentButton.textContent = "✕";
-        absentButton.className = "attendance-absent";
-        absentButton.title = "لم يحضر";
-
-        if (booking.status === "completed") {
-          presentButton.classList.add("active");
-        }
-
-        if (booking.status === "no_show") {
-          absentButton.classList.add("active");
-        }
-
-        presentButton.addEventListener("click", async () => {
-          await updateAttendance(
-            booking.id,
-            "completed",
-            presentButton,
-            absentButton
-          );
-        });
-
-        absentButton.addEventListener("click", async () => {
-          await updateAttendance(
-            booking.id,
-            "no_show",
-            presentButton,
-            absentButton
-          );
-        });
-
-        attendanceButtons.append(
-          presentButton,
-          absentButton
-        );
-
-        attendanceCell.appendChild(attendanceButtons);
-        row.appendChild(attendanceCell);
-
-        tbody.appendChild(row);
-
-        const extraRow = document.createElement("tr");
-        extraRow.className = "booking-extra-row";
-
-        const extraCell = document.createElement("td");
-        extraCell.colSpan = 9;
-
-        const visits = customerMap.get(booking.phone) || 0;
-
-        extraCell.textContent =
-          `الحلاق: ${booking.barber || "-"} | إجمالي زيارات العميل: ${visits}`;
-
-        extraRow.appendChild(extraCell);
-        tbody.appendChild(extraRow);
-      });
-
-      table.appendChild(tbody);
-      tableWrapper.appendChild(table);
-      daySection.appendChild(tableWrapper);
-
-      list.appendChild(daySection);
+      window.open(
+        "https://wa.me/201094044076?text=" +
+        encodeURIComponent(message),
+        "_blank"
+      );
     });
 
-  } catch (error) {
-    console.error(error);
+    card.appendChild(whatsappButton);
+    details.appendChild(card);
 
-    list.textContent =
-      "خطأ في تحميل الحجوزات: " + error.message;
-  }
-}
+    showMessage("formMessage", "تم الحجز بنجاح.", "#75e49a");
 
-// ========================================
-// UPDATE ATTENDANCE
-// ========================================
+    $("bookingForm").reset();
+    calculateTotal();
 
-async function updateAttendance(
-  bookingId,
-  newStatus,
-  presentButton,
-  absentButton
-) {
-  if (auth.currentUser?.uid !== ADMIN_UID) {
-    showMessage("adminStatus", "غير مسموح.", "#ff7777");
-    return;
-  }
+    await loadAvailableTimes();
 
-  presentButton.disabled = true;
-  absentButton.disabled = true;
-
-  try {
-    await changeBookingStatus(bookingId, newStatus);
-
-    if (newStatus === "completed") {
-      showMessage(
-        "adminStatus",
-        "تم تسجيل حضور العميل واحتساب الزيارة.",
-        "#75e49a"
-      );
-    } else {
-      showMessage(
-        "adminStatus",
-        "تم تسجيل غياب العميل.",
-        "#ff7777"
-      );
-    }
-
-    await loadAdminBookings();
-
-  } catch (error) {
-    console.error(error);
-
-    showMessage(
-      "adminStatus",
-      "تعذر تحديث الحالة: " + error.message,
-      "#ff7777"
-    );
-
-    presentButton.disabled = false;
-    absentButton.disabled = false;
-  }
-}
-
-// ========================================
-// ADMIN LOGOUT
-// ========================================
-
-$("adminLogout")?.addEventListener("click", async () => {
-  try {
-    await signOut(auth);
-    showMessage("adminLoginMessage", "تم تسجيل الخروج.");
-  } catch (error) {
-    showMessage("adminStatus", error.message);
-  }
-});
-
-// ========================================
-// LOYALTY CARD DESIGN
-// ========================================
-
-function addLoyaltyStyles() {
-  if ($("loyaltyDynamicStyles")) return;
-
-  const style = document.createElement("style");
-  style.id = "loyaltyDynamicStyles";
-
-  style.textContent = `
-    .loyalty-card-new {
-      background: linear-gradient(145deg, #171717, #080808);
-      border: 1px solid #b9954b;
-      border-radius: 20px;
-      padding: 22px;
-      margin-top: 18px;
-      color: #f7f0df;
-      box-shadow: 0 8px 30px rgba(0,0,0,.35);
-      direction: rtl;
-      text-align: center;
-    }
-
-    .loyalty-card-new * {
-      box-sizing: border-box;
-    }
-
-    .loyalty-brand {
-      color: #d6b66d;
-      font-size: 13px;
-      letter-spacing: 2px;
-      margin-bottom: 8px;
-      font-weight: 800;
-    }
-
-    .loyalty-card-title {
-      color: #fff;
-      font-size: 22px;
-      margin: 5px 0 18px;
-      font-weight: 900;
-    }
-
-    .loyalty-stats {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 20px;
-    }
-
-    .loyalty-stat {
-      border: 1px solid rgba(201,164,92,.35);
-      border-radius: 12px;
-      padding: 12px 5px;
-      background: rgba(255,255,255,.035);
-    }
-
-    .loyalty-stat strong {
-      display: block;
-      color: #d9b967;
-      font-size: 25px;
-      margin-bottom: 4px;
-    }
-
-    .loyalty-stat span {
-      color: #bbb;
-      font-size: 12px;
-    }
-
-    .loyalty-dots-title {
-      color: #d9b967;
-      font-weight: 800;
-      margin: 12px 0;
-    }
-
-    .loyalty-dots {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
-      max-width: 280px;
-      margin: 15px auto;
-    }
-
-    .loyalty-dot {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      margin: auto;
-      border: 1px solid #80672f;
-      background: #292929;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #777;
-      font-weight: 900;
-      font-size: 16px;
-    }
-
-    .loyalty-dot.active {
-      background: linear-gradient(145deg, #f4d78a, #ad8235);
-      color: #17120a;
-      border-color: #ffe5a1;
-      box-shadow: 0 0 13px rgba(220,181,91,.35);
-    }
-
-    .loyalty-progress-text {
-      color: #ddd;
-      font-size: 13px;
-      margin: 12px 0;
-    }
-
-    .loyalty-reward-status {
-      border: 1px solid rgba(201,164,92,.4);
-      background: rgba(201,164,92,.08);
-      border-radius: 12px;
-      padding: 13px;
-      margin-top: 15px;
-      color: #e8d3a3;
-      line-height: 1.8;
-      font-size: 14px;
-    }
-
-    .loyalty-wheel-area {
-      margin-top: 22px;
-      padding-top: 20px;
-      border-top: 1px solid rgba(201,164,92,.25);
-    }
-
-    .loyalty-wheel-title {
-      color: #d9b967;
-      font-size: 19px;
-      font-weight: 900;
-      margin-bottom: 8px;
-    }
-
-    .loyalty-wheel-desc {
-      color: #bbb;
-      font-size: 13px;
-      margin-bottom: 15px;
-    }
-
-    .loyalty-wheel-wrap {
-      position: relative;
-      width: 260px;
-      height: 260px;
-      max-width: 100%;
-      margin: 10px auto 18px;
-    }
-
-    .loyalty-wheel {
-      width: 100%;
-      height: 100%;
-      border-radius: 50%;
-      border: 7px solid #d0ac60;
-      position: relative;
-      overflow: hidden;
-      background: conic-gradient(
-        #d2ad60 0deg 90deg,
-        #222 90deg 180deg,
-        #d2ad60 180deg 270deg,
-        #222 270deg 360deg
-      );
-      box-shadow: 0 0 22px rgba(201,164,92,.2);
-      transition: transform 5s cubic-bezier(.12,.75,.12,1);
-    }
-
-    .loyalty-wheel::after {
-      content: "";
-      position: absolute;
-      width: 42px;
-      height: 42px;
-      background: #111;
-      border: 4px solid #e5c477;
-      border-radius: 50%;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%,-50%);
-      z-index: 5;
-    }
-
+    confirmation.scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+  
     .wheel-label {
       position: absolute;
       width: 88px;
