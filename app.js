@@ -522,7 +522,10 @@ $("bookingForm")?.addEventListener("submit", async event => {
       });
     });
 
-    $("bookingConfirmation").hidden = false;
+    $("bookingConfirmation").scrollIntoView({
+  behavior: "smooth",
+  block: "center"
+});
 
     $("confirmationDetails").textContent =
       `الاسم: ${name} | الحلاق: ${barber} | التاريخ: ${date} | الموعد: ${formatTime(time)} | الإجمالي: ${services.total} جنيه`;
