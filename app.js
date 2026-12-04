@@ -598,7 +598,6 @@ $("adminAccess")?.addEventListener("click", () => {
 $("closeAdmin")?.addEventListener("click", () => {
   $("adminPanel").hidden = true;
 });
-});
 
 // ========================================
 // ADMIN PANEL CLOSE
