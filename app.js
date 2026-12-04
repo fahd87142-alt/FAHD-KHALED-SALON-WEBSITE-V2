@@ -432,7 +432,7 @@ $("barberSelect")?.addEventListener("change", loadAvailableTimes);
 $("bookingDate")?.addEventListener("change", loadAvailableTimes);
 
 // ========================================
-// BOOKING
+// BOOKING + INVOICE + WHATSAPP BUTTON
 // ========================================
 
 let bookingInProgress = false;
@@ -477,15 +477,6 @@ $("bookingForm")?.addEventListener("submit", async event => {
   }
 
   bookingInProgress = true;
-
-  // Open a blank tab during the user's click so the browser does not block
-  // WhatsApp after the asynchronous Firebase booking operation.
-  let bookingWhatsAppWindow = null;
-  try {
-    bookingWhatsAppWindow = window.open("about:blank", "_blank");
-  } catch (popupError) {
-    console.warn("Could not pre-open WhatsApp window:", popupError);
-  }
 
   const button = $("submitBooking");
   button.disabled = true;
@@ -537,42 +528,156 @@ $("bookingForm")?.addEventListener("submit", async event => {
       });
     });
 
-    $("bookingConfirmation").hidden = false;
+    // ========================================
+    // SHOW BOOKING INVOICE
+    // ========================================
 
-    $("confirmationDetails").textContent =
-      `الاسم: ${name} | الحلاق: ${barber} | التاريخ: ${date} | الموعد: ${formatTime(time)} | الإجمالي: ${services.total} جنيه`;
+    const confirmation = $("bookingConfirmation");
+    const details = $("confirmationDetails");
 
-    showMessage("formMessage", "تم الحجز بنجاح. جاري فتح واتساب...", "#75e49a");
+    const barberNames = {
+      fahd: "فهد خالد",
+      mohamed: "محمد هاني",
+      abdelrahman: "عبدالرحمن",
+      youssef_jaafar: "يوسف جعفر",
+      mohamed_saad: "محمد سعد"
+    };
 
-    // Send booking details only after Firebase confirms the booking.
-    sendBookingWhatsApp({
-      name,
-      phone,
-      barber,
-      service: services.names.join(" + "),
-      total: services.total,
-      date,
-      time,
-      notes
-    }, bookingWhatsAppWindow);
+    confirmation.hidden = false;
+
+    details.innerHTML = "";
+
+    const invoice = document.createElement("div");
+
+    invoice.style.cssText = `
+      background: #171717;
+      color: #fff;
+      border: 2px solid #c9a45c;
+      border-radius: 16px;
+      padding: 20px;
+      margin-top: 15px;
+      text-align: right;
+      direction: rtl;
+      line-height: 2;
+      box-shadow: 0 5px 20px rgba(0,0,0,.3);
+    `;
+
+    const invoiceTitle = document.createElement("h3");
+    invoiceTitle.textContent = "FAHD KHALED SALON";
+    invoiceTitle.style.cssText = `
+      color: #d8b568;
+      text-align: center;
+      margin: 0 0 5px;
+    `;
+
+    const invoiceSubtitle = document.createElement("p");
+    invoiceSubtitle.textContent = "فاتورة تأكيد الحجز";
+    invoiceSubtitle.style.cssText = `
+      text-align: center;
+      margin: 0 0 15px;
+      color: #ccc;
+    `;
+
+    const invoiceInfo = document.createElement("div");
+
+    const invoiceRows = [
+      ["الاسم", name],
+      ["رقم الموبايل", phone],
+      ["الحلاق", barberNames[barber] || barber],
+      ["الخدمات", services.names.join(" + ")],
+      ["اليوم", getArabicDay(date)],
+      ["التاريخ", formatDate(date)],
+      ["الموعد", formatTime(time)],
+      ["الإجمالي", services.total + " جنيه"],
+      ["ملاحظات", notes || "لا توجد"]
+    ];
+
+    invoiceRows.forEach(([label, value]) => {
+      const row = document.createElement("p");
+      row.style.cssText = `
+        border-bottom: 1px solid #383838;
+        padding: 5px 0;
+        margin: 0;
+      `;
+
+      const strong = document.createElement("strong");
+      strong.textContent = label + ": ";
+
+      const span = document.createElement("span");
+      span.textContent = value;
+
+      row.append(strong, span);
+      invoiceInfo.appendChild(row);
+    });
+
+    const invoiceStatus = document.createElement("p");
+    invoiceStatus.textContent = "✓ تم تسجيل الحجز بنجاح";
+    invoiceStatus.style.cssText = `
+      color: #75e49a;
+      font-weight: bold;
+      text-align: center;
+      margin: 15px 0;
+    `;
+
+    const whatsappButton = document.createElement("button");
+    whatsappButton.type = "button";
+    whatsappButton.textContent = "إرسال واتساب لتأكيد الحجز";
+
+    whatsappButton.style.cssText = `
+      display: block;
+      width: 100%;
+      background: #25D366;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 15px 10px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 15px;
+    `;
+
+    whatsappButton.addEventListener("click", () => {
+      sendBookingWhatsApp({
+        name,
+        phone,
+        barber: barberNames[barber] || barber,
+        service: services.names.join(" + "),
+        total: services.total,
+        date,
+        time,
+        notes
+      });
+    });
+
+    invoice.append(
+      invoiceTitle,
+      invoiceSubtitle,
+      invoiceInfo,
+      invoiceStatus,
+      whatsappButton
+    );
+
+    details.appendChild(invoice);
+
+    showMessage(
+      "formMessage",
+      "تم الحجز بنجاح. اضغط على زر واتساب لإرسال التأكيد.",
+      "#75e49a"
+    );
 
     $("bookingForm").reset();
     calculateTotal();
 
     await loadAvailableTimes();
 
-    $("bookingConfirmation").scrollIntoView({
+    confirmation.scrollIntoView({
       behavior: "smooth",
       block: "center"
     });
 
   } catch (error) {
     console.error(error);
-
-    // Do not leave an empty tab open if the booking failed.
-    if (bookingWhatsAppWindow && !bookingWhatsAppWindow.closed) {
-      bookingWhatsAppWindow.close();
-    }
 
     showMessage(
       "formMessage",
